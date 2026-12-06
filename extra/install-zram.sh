@@ -15,6 +15,8 @@ fi
 
 command -v dinitctl >/dev/null 2>&1 || { echo "dinitctl not found: this script is for dinit systems." >&2; exit 1; }
 
+mkdir -p /etc/modules-load.d /etc/sysctl.d /usr/local/bin
+
 echo "==> Writing module-load config"
 echo zram > /etc/modules-load.d/zram.conf
 
