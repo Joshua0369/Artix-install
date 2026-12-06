@@ -14,8 +14,9 @@ cleanup_on_error() {
     echo "=================================================================="
     echo "  [!] INSTALLATION ERROR DETECTED"
     echo "  The script broke at line $line_no with exit code $exit_code."
-    echo "  Executing safe cleanup: lazy unmounting /mnt..."
+    echo "  Executing safe cleanup: disabling swap & unmounting /mnt..."
     echo "=================================================================="
+    swapoff /mnt/swapfile 2>/dev/null || true
     umount -R /mnt 2>/dev/null || true
     umount -l /mnt 2>/dev/null || true
     exit "$exit_code"
@@ -81,10 +82,17 @@ FORMAT_ROOT=${FORMAT_ROOT:-y}
 read -r -p "Format BOOT partition ($BOOT_PART)? (y/n) [default: n]: " FORMAT_BOOT
 FORMAT_BOOT=${FORMAT_BOOT:-n}
 
+read -r -p "Enter swapfile size (e.g. 4G, 8G, or 0 to skip) [default: 0]: " SWAP_SIZE
+SWAP_SIZE=${SWAP_SIZE:-0}
+if [[ ! "$SWAP_SIZE" =~ ^(0|[1-9][0-9]*[MG])$ ]]; then
+    echo "ERROR: Invalid swap size '$SWAP_SIZE'. Use format like 4G, 512M, or 0."
+    exit 1
+fi
+
 read -r -p "Choose bootloader (1=Limine, 2=GRUB) [default: 1]: " BOOTLOADER_CHOICE
 BOOTLOADER_CHOICE=${BOOTLOADER_CHOICE:-1}
 
-BASE_PKGS="base base-devel dinit elogind-dinit linux-firmware efibootmgr networkmanager networkmanager-dinit chrony chrony-dinit nano git terminus-font fastfetch btop libxcb dosfstools ly ly-dinit"
+BASE_PKGS="base base-devel dinit elogind-dinit linux-firmware efibootmgr networkmanager networkmanager-dinit chrony chrony-dinit nano git terminus-font fastfetch btop brightnessctl libxcb dosfstools ly ly-dinit"
 
 if [ "$BOOTLOADER_CHOICE" == "1" ]; then
     BASE_PKGS="$BASE_PKGS limine"
@@ -101,6 +109,23 @@ echo "[Step 2/6] Mounting partitions..."
 mount "$ROOT_PART" /mnt
 mkdir -p /mnt/boot
 mount "$BOOT_PART" /mnt/boot
+
+if [[ "$SWAP_SIZE" != "0" ]]; then
+    echo "==> Creating ${SWAP_SIZE} swapfile at /mnt/swapfile..."
+    rm -f /mnt/swapfile
+    if ! fallocate -l "$SWAP_SIZE" /mnt/swapfile 2>/dev/null; then
+        COUNT_VAL="${SWAP_SIZE%[MG]}"
+        UNIT_VAL="${SWAP_SIZE: -1}"
+        if [[ "$UNIT_VAL" == "G" ]]; then
+            dd if=/dev/zero of=/mnt/swapfile bs=1M count=$((COUNT_VAL * 1024)) status=progress
+        else
+            dd if=/dev/zero of=/mnt/swapfile bs=1M count="$COUNT_VAL" status=progress
+        fi
+    fi
+    chmod 600 /mnt/swapfile
+    mkswap /mnt/swapfile
+    swapon /mnt/swapfile
+fi
 
 echo "[Step 3/6] Installing base system (without kernel)..."
 basestrap /mnt $BASE_PKGS
@@ -238,6 +263,7 @@ rm -rf /mnt/root/linux-cachyos-bore
 rm -rf /mnt/home/$USERNAME/linux-cachyos-bore
 # ==============================================================================
 
+swapoff /mnt/swapfile 2>/dev/null || true
 umount -R /mnt
 
 echo ""
