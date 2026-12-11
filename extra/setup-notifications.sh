@@ -10,7 +10,7 @@ set -Eeuo pipefail
 # Includes the dinit user-service wrappers for PipeWire/WirePlumber.
 echo "==> [1/6] Installing packages..."
 sudo pacman -S --needed --noconfirm \
-    libnotify dunst brightnessctl \
+    libnotify dunst mako brightnessctl \
     pipewire pipewire-pulse wireplumber \
     pipewire-dinit pipewire-pulse-dinit wireplumber-dinit
 
